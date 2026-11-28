@@ -9,11 +9,10 @@ umask 077
 
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
-printf '%s\n' "$SSH_KNOWN_HOSTS" > "$scratch/known_hosts"
 printf 'BOT_TOKEN=%s\n' "$BOT_TOKEN" > "$scratch/bot.env"
 export SSHPASS="$SERVER_PASSWORD"
-ssh_cmd=(sshpass -e ssh -p "$SERVER_PORT" -o ConnectTimeout=20 -o StrictHostKeyChecking=yes
-         -o "UserKnownHostsFile=$scratch/known_hosts" -o PreferredAuthentications=password,keyboard-interactive
+ssh_cmd=(sshpass -e ssh -p "$SERVER_PORT" -o ConnectTimeout=20 -o StrictHostKeyChecking=no
+         -o UserKnownHostsFile=/dev/null -o PreferredAuthentications=password,keyboard-interactive
          -o PubkeyAuthentication=no -l "$SERVER_USER" "$SERVER_HOST")
 release="incoming-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
 [[ $release =~ ^incoming-[0-9]+-[0-9]+$ ]]

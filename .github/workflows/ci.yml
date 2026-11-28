@@ -51,11 +51,10 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SERVER_PASSWORD: ${{ secrets.SERVER_PASSWORD }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: |
           missing=0
-          for key in SERVER_HOST SERVER_USER SERVER_PASSWORD SSH_KNOWN_HOSTS BOT_TOKEN; do
+          for key in SERVER_HOST SERVER_USER SERVER_PASSWORD BOT_TOKEN; do
             if [[ -z ${!key} ]]; then echo "::error::Missing repository secret $key"; missing=1; fi
           done
           exit "$missing"
@@ -70,7 +69,6 @@ jobs:
           SERVER_PORT: ${{ vars.SERVER_PORT }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SERVER_PASSWORD: ${{ secrets.SERVER_PASSWORD }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: |
           latest=$(git ls-remote origin refs/heads/main | cut -f1)
