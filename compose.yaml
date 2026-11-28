@@ -1,0 +1,10 @@
+name: pro-gifter-bot
+services:
+  bot:
+    image: ${BOT_IMAGE:-pro-gifter-bot:local}
+    env_file: .env
+    restart: unless-stopped
+    volumes:
+      - game-data:/data
+volumes:
+  game-data:

@@ -1,0 +1,81 @@
+name: Test and deploy
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Tests and Docker image
+    runs-on: ${{ vars.BUILD_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -v
+      - run: bash -n deploy/send.sh && bash -n deploy/activate.sh
+      - run: docker build -t "pro-gifter-bot:$GITHUB_SHA" .
+      - name: Test persistence after container replacement
+        run: bash tests/container.sh "pro-gifter-bot:$GITHUB_SHA"
+      - name: Export tested image
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: docker image save "pro-gifter-bot:$GITHUB_SHA" | gzip -1 > image.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: image
+          path: image.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  deploy:
+    name: Deploy to server
+    needs: ci
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pro-gifter-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check deployment settings
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_PASSWORD: ${{ secrets.SERVER_PASSWORD }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          missing=0
+          for key in SERVER_HOST SERVER_USER SERVER_PASSWORD SSH_KNOWN_HOSTS BOT_TOKEN; do
+            if [[ -z ${!key} ]]; then echo "::error::Missing repository secret $key"; missing=1; fi
+          done
+          exit "$missing"
+      - uses: actions/download-artifact@v4
+        with:
+          name: image
+      - name: Install SSH password helper
+        run: command -v sshpass || (sudo apt-get update && sudo apt-get install -y sshpass)
+      - name: Deploy tested revision
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ vars.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_PASSWORD: ${{ secrets.SERVER_PASSWORD }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [[ $latest == "$GITHUB_SHA" ]]; then
+            bash deploy/send.sh
+          else
+            echo "A newer revision is already on main. Skipping superseded deployment."
+          fi
